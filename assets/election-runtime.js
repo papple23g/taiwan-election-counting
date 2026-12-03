@@ -40,6 +40,26 @@ function rowAxisX(row) {
   return row.x;
 }
 
+function frameTimeLabel(row, includeDate = false) {
+  const verification = typeof row.timeVerification === 'object' ? row.timeVerification?.status : row.timeVerification;
+  if (verification === 'unverified' || verification === 'metadata_only' || row.timeAlignment === 'metadata_only') return '直播時間待核實';
+  const x = rowAxisX(row);
+  if (!x) {
+    if (row.excludedFromAnalysis && ['animated_transition', 'before_counting', 'filmed_campaign_screen'].includes(row.observationEligibility)) {
+      if (row.onScreenClock) return row.onScreenClock;
+      if (row.timeEstimate && row.x) return '約 ' + row.x.slice(11, 16) + '（依直播起始時間估算）';
+    }
+    return row.x || row.time || row.rawTime || row.onScreenClock ? '直播時間待核實' : '時計缺讀';
+  }
+  const date = includeDate ? x.slice(0, 10) + ' ' : '';
+  if (row.timeEstimate) return '約 ' + date + x.slice(11, 16) + '（' + (row.timeBasisLabel || '依直播起始時間估算') + '）';
+  const clock = row.timeBasis === 'on_screen_clock' && row.time ? row.time : x.slice(11, 19);
+  const display = row.clockPrecision === 'minute' ? clock.slice(0, 5) : clock;
+  const uncertainty = Number.isFinite(row.timeUncertaintySeconds) && row.timeUncertaintySeconds > 0
+    ? '（約 ±' + row.timeUncertaintySeconds + ' 秒）' : '';
+  return date + display + uncertainty;
+}
+
 function voteRatio(row, context) {
   if(!context.ratioPlot || !isAnalysisEligible(row) || !row.votes) return null;
   const spec = context.ratioPlot;
@@ -160,5 +180,5 @@ function trendSummary(context, station) {
     windowMode:progresses.length && minProgress < 90 && maxProgress > 10 ? '10-90' : 'available'};
 }
 
-global.ElectionArchive = Object.freeze({loadData,loadPlotly,isAnalysisEligible,isPrimaryPresentation,rowAxisX,voteRatio,rowProgress,comparisonCandidates,observationSegments,calculateTrendError,trendSummary});
+global.ElectionArchive = Object.freeze({loadData,loadPlotly,isAnalysisEligible,isPrimaryPresentation,rowAxisX,frameTimeLabel,voteRatio,rowProgress,comparisonCandidates,observationSegments,calculateTrendError,trendSummary});
 })(globalThis);

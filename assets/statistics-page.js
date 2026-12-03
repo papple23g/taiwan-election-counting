@@ -70,6 +70,11 @@
     return node;
   }
 
+  function interactiveHref(value) {
+    // 乾淨網址模式直接指向 /?…，避免多一次 index.html 轉址；舊 file: 模式維持 index.html?…。
+    return typeof value === 'string' && window.location.protocol !== 'file:' ? value.replace(/^index\.html\?/, './?') : value;
+  }
+
   function safeHref(value) {
     if (typeof value !== 'string' || !value.trim()) return null;
     try {
@@ -81,7 +86,7 @@
   }
 
   function appendLink(parent, label, href) {
-    const safe = safeHref(href);
+    const safe = safeHref(interactiveHref(href));
     if (!safe) return;
     const link = element('a', label);
     link.href = safe;
@@ -699,22 +704,6 @@
     getState: () => ({ loaded: state.loaded, year: state.year, county: state.county, view: state.view, progressZoom: state.progressZoom, verifiedOnly: state.verifiedOnly, recordCount: state.records.length, filteredRecordCount: state.filtered.length, raceCount: raceCount(state.filtered), thresholdCount: thresholdRecords(state.filtered).length, rankingRecordCount: state.filtered.filter(hasRankingError).length, selectedBin: state.selectedBin ? { ...state.selectedBin } : null, chartCount: 3, rendering })
   });
 
-  function populateNavigation(master) {
-    const years = (master.electionYears || Object.keys(master.elections || {})).filter(year => Number.parseInt(year, 10) >= 2012);
-    const nav = byId('election-nav');
-    const statisticsLink = nav.querySelector('[aria-current="page"]');
-    nav.replaceChildren();
-    for (const year of years) {
-      const mayor = String(year).includes('mayors');
-      const numericYear = Number.parseInt(year, 10);
-      const link = element('a', numericYear + (mayor ? ' 市長' : ' 總統'), 'year-tab');
-      link.setAttribute('aria-label', numericYear + (mayor ? ' 年縣市首長選舉' : ' 年總統選舉'));
-      link.href = 'index.html?year=' + encodeURIComponent(year);
-      nav.append(link);
-    }
-    nav.append(statisticsLink);
-  }
-
   async function initialize() {
     if (!window.ElectionArchive || !window.ElectionStatistics) throw new Error('缺少共用資料載入或統計計算元件。');
     statistics = window.ElectionStatistics;
@@ -726,7 +715,6 @@
       date.textContent = new Intl.DateTimeFormat('zh-TW', {timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(builtAt);
       byId('data-updated').hidden = false;
     }
-    populateNavigation(master);
     plotly = library?.react ? library : window.Plotly;
     if (!plotly?.react) throw new Error('Plotly 尚未載入。');
     const result = await statistics.buildRecords(master);
