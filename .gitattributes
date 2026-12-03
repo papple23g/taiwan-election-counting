@@ -1,0 +1,7 @@
+assets/election-*.js text eol=lf
+assets/statistics-page.js text eol=lf
+assets/official-results.js text eol=lf
+index.html text eol=lf
+statistics.html text eol=lf
+elections/*.html text eol=lf
+tools/*.mjs text eol=lf
