@@ -282,8 +282,9 @@
       fragment.append(row);
     }
     byId('rankings-body').replaceChildren(fragment);
-    const excluded = records.filter(record => record.status === 'excluded').length;
-    byId('rankings-note').textContent = '目前可計算偏差的來源紀錄：' + count(records.filter(hasRankingError).length) + ' 筆。' + (excluded ? '另有 ' + count(excluded) + ' 筆排除。' : '');
+    const included = records.filter(hasRankingError).length;
+    const excluded = records.length - included;
+    byId('rankings-note').textContent = '目前可計算偏差的來源紀錄：' + count(included) + ' 筆。' + (excluded ? '另有 ' + count(excluded) + ' 筆未納入偏差比較。' : '');
     return rankings;
   }
 
