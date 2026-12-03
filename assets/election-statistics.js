@@ -113,8 +113,7 @@
     return {groups};
   }
 
-  function winnerInfo(context) {
-    const candidates = context.candidates || [];
+  function winnerInfo(context, candidates) {
     const votes = candidates.map(candidate => context.ratioPlot?.finalVotes?.[candidate.id]);
     if (!votes.length || !votes.every(value => Number.isSafeInteger(value) && value >= 0)) return null;
     const total = votes.reduce((sum, value) => sum + value, 0);
@@ -159,8 +158,8 @@
       for (const county of counties) {
         const context = {...election, ...county, electionDate: county.electionDate || election.electionDate,
           ratioUnit: county.ratioUnit || election.ratioUnit};
-        const candidates = context.candidates || [];
-        const winner = winnerInfo(context);
+        const candidates = archive.comparisonCandidates(context);
+        const winner = winnerInfo(context, candidates);
         const countyId = mayor ? county.id : 'national';
         for (const station of context.stations || []) {
           const sourceName = station.name || station.id;
@@ -170,7 +169,7 @@
           for (const row of station.observations || []) {
             if (!archive.isPrimaryPresentation(row)) continue;
             const time = timeDetails(row, context.electionDate, archive);
-            if (candidates.some(candidate => Number.isSafeInteger(row.votes?.[candidate.id]) && row.votes[candidate.id] >= 0)) readable.push(time);
+            if ((context.candidates || []).some(candidate => Number.isSafeInteger(row.votes?.[candidate.id]) && row.votes[candidate.id] >= 0)) readable.push(time);
             const votes = completeVotes(row, candidates, archive);
             if (votes) complete.push({...votes, ...time, row, video: row.videoHref || station.videoHref || null,
               offset: Number.isFinite(row.videoOffset) && row.videoOffset >= 0 ? row.videoOffset : null});
