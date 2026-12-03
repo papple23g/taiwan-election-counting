@@ -36,7 +36,7 @@ header{display:flex;align-items:flex-start;justify-content:space-between;gap:16p
 .coverage{margin:14px 0 0;padding:8px 0 8px 12px;border-left:3px solid #edc46a;color:#d7dfe3;font-size:13px}.coverage p{margin:0}.coverage p+p{margin-top:4px;color:var(--muted)}.video-offset{display:block;color:var(--muted);font-size:11px;white-space:nowrap}.point-status{overflow-wrap:anywhere}.row-time{white-space:nowrap}
 .ratio-section{border-top:1px solid var(--border);padding-top:20px;margin-top:20px}.chart-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px 24px;flex-wrap:wrap}.chart-heading h2{font-size:20px;line-height:1.4;margin:0}.chart-heading p{margin:0;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}.ratio-reference{margin:8px 0 12px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}.ratio-reference strong{color:#edc46a;font-size:14px}.ratio-legend{display:flex;gap:10px 24px;flex-wrap:wrap;font-size:12px;color:var(--muted)}.ratio-legend span{display:flex;align-items:center;gap:8px}.ratio-legend i{display:inline-block;width:24px;height:0;border-top:2px solid #9cd9cb}.ratio-legend .final-line{border-top:2px solid #edc46a}#ratio-chart{height:400px;width:100%}#ratio-chart:focus-visible{outline:2px solid var(--focus);outline-offset:4px}.point-ratio{margin:8px 0 0;color:#9cd9cb;font-variant-numeric:tabular-nums;font-size:13px}
 @media(max-width:700px){#ratio-chart{height:360px}.chart-heading h2{font-size:18px}}
-#ratio-chart{position:relative}.zoom-out-box{position:absolute;z-index:5;pointer-events:none;border:1px dashed #7acfea;background:rgba(122,207,234,.12);color:#c8efff;font-size:12px;padding:2px;box-sizing:border-box}.ratio-zoom-help{margin:6px 0;color:var(--muted);font-size:12px}.touch-charts .ratio-zoom-help{display:none}
+#ratio-chart{position:relative}.zoom-out-box{position:absolute;z-index:5;pointer-events:none;border:1px dashed #7acfea;background:rgba(122,207,234,.12);color:#c8efff;font-size:12px;padding:2px;box-sizing:border-box}.ratio-zoom-help,.growth-help{margin:6px 0;color:var(--muted);font-size:12px}#chart[hidden]+.growth-help{display:none}.touch-charts .ratio-zoom-help{display:none}
 header>div,.point-band>div{min-width:0}nav{flex-wrap:wrap;white-space:normal}.point-controls select{min-width:0;flex:1 1 220px;width:220px}.votes dd{overflow-wrap:anywhere}.table-heading{flex-wrap:wrap}table{table-layout:fixed}th:first-child{width:19%}th.numeric{width:16%}th.frame-column{width:12%}td.numeric{white-space:nowrap}.row-status{overflow-wrap:anywhere}.ratio-legend{border:0;padding:0;margin:0}.ratio-legend label{display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer;color:var(--text)}.ratio-legend input{width:17px;height:17px;margin:0;accent-color:var(--source-color);flex:none}.ratio-key{display:inline-flex;position:relative;width:26px;height:16px;align-items:center;justify-content:center;flex:none}.ratio-key:before{content:"";position:absolute;left:0;right:0;top:7px;border-top:2px solid var(--source-color)}.ratio-dot{position:relative;width:8px;height:8px;background:var(--source-color);flex:none}.ratio-dot.circle{border-radius:50%}.ratio-dot.diamond{transform:rotate(45deg)}.ratio-dot.triangle-up{width:10px;height:10px;clip-path:polygon(50% 0,100% 100%,0 100%)}.ratio-dot.triangle-down{width:10px;height:10px;clip-path:polygon(0 0,100% 0,50% 100%)}.ratio-dot.cross{width:10px;height:10px;clip-path:polygon(33% 0,67% 0,67% 33%,100% 33%,100% 67%,67% 67%,67% 100%,33% 100%,33% 67%,0 67%,0 33%,33% 33%)}.ratio-dot.hexagon{width:11px;height:10px;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}.frame a[hidden]{display:none}
 @media(max-width:700px){.table-wrap{overflow:auto}th:first-child{width:21%}th.numeric{width:18%}td.numeric{font-size:11px}.video-offset{white-space:normal}.votes dd{font-size:20px}.votes small{display:block;margin:2px 0 0}.point-controls select{width:0;flex-basis:160px}.ratio-legend{gap:4px 18px}.ratio-legend label{font-size:12px}}
 .votes{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
@@ -90,7 +90,8 @@ header>div,.point-band>div{min-width:0}nav{flex-wrap:wrap;white-space:normal}.po
 <p id="unavailable-reading-help">點選影格可切換截圖；影片位置僅供回查，不代表實際時間。</p>
 <a id="unavailable-progress-link" href="#ratio-section">查看開票進度與得票率</a>
 </section>
-<div id="chart" tabindex="0" role="region" aria-busy="true" aria-label="候選人的得票曲線；方向鍵選取相鄰時間"></div>
+<div id="chart" tabindex="0" role="region" aria-busy="true" aria-label="候選人的得票曲線；方向鍵選取相鄰時間" aria-describedby="growth-help"></div>
+<p id="growth-help" class="growth-help">背景淡色表示當時領先的候選人；同票或票板上主要候選人缺讀的時段不上色。</p>
 </div>
 <figure class="frame source-strip" id="source-strip" aria-labelledby="source-title">
 <div class="chart-heading"><h2 id="source-title">影片截圖</h2></div>
@@ -134,7 +135,7 @@ header>div,.point-band>div{min-width:0}nav{flex-wrap:wrap;white-space:normal}.po
 <script>
 if (location.protocol !== 'file:') for (const link of document.querySelectorAll('a[data-clean]')) link.setAttribute('href', link.getAttribute('href').replace(/\.html$/, ''));
 </script>
-<script src="assets/election-runtime.js?v=7f0f8582db03"></script>
+<script src="assets/election-runtime.js?v=fd279cf439c2"></script>
 <script src="assets/official-results.js?v=9b281803d9ad"></script>
 <script>
 'use strict';
@@ -728,8 +729,39 @@ function comparisonShapes() {
     line:{color:'#edc46a',width:1.5},layer:'above'}];
 }
 
+const growthPlotDomain = [.16,1];
+const leaderShapeCache = new WeakMap();
+
+// 領先背景：依曲線所用的主要觀測判定每段時間的領先者，以候選人色極淡鋪滿票數繪圖區。
+function leaderShapes(station) {
+  if(leaderShapeCache.has(station)) return leaderShapeCache.get(station);
+  const rows = growthRows(station);
+  const segmentOf = new Map();
+  archive.observationSegments(station).forEach((segment,index) => segment.forEach(row => segmentOf.set(row,index)));
+  const latestVote = candidate => rows.reduce((last,row) => {
+    const value = row.votes[candidate.id];
+    return Number.isSafeInteger(value) && value >= 0 ? value : last;
+  },-1);
+  const contenders = candidates.map((candidate,index) => ({id:candidate.id,index,votes:latestVote(candidate)}))
+    .filter(item => item.votes >= 0).sort((left,right) => right.votes - left.votes || left.index - right.index)
+    .slice(0,2).map(item => item.id);
+  const colors = new Map(candidates.map(candidate => [candidate.id,candidate.color]));
+  // Plotly 依字串上的牆鐘時間作圖並忽略時區，背景換算也去掉時區，與曲線位置一致。
+  const plotMillis = value => Date.parse(String(value).replace(/(?:Z|[+-]\d{2}:?\d{2})$/i,'') + 'Z');
+  const points = rows.map(row => ({time:plotMillis(row.x),segment:segmentOf.get(row),votes:row.votes}));
+  const axisTime = milliseconds => new Date(Math.round(milliseconds)).toISOString().replace(/Z$/,'');
+  const shapes = contenders.length < 2 ? [] : archive.leaderIntervals(points,candidates.map(candidate => candidate.id),contenders)
+    .map(({id,start,end}) => ({name:'leader-background',type:'rect',xref:'x',yref:'paper',
+      x0:axisTime(start),x1:axisTime(end),y0:growthPlotDomain[0],y1:growthPlotDomain[1],
+      fillcolor:colors.get(id),opacity:.14,line:{width:0},layer:'below'}));
+  leaderShapeCache.set(station,shapes);
+  return shapes;
+}
+
+function growthShapes(station) { return [...leaderShapes(station),...comparisonShapes()]; }
+
 function updateComparisonLine() {
-  if(ready && chart.layout) Plotly.relayout(chart,{shapes:comparisonShapes()}).catch(reportChartError);
+  if(ready && chart.layout && currentStation) Plotly.relayout(chart,{shapes:growthShapes(currentStation)}).catch(reportChartError);
 }
 
 function televisionNoise() {
@@ -1149,10 +1181,10 @@ function growthLayout(station) { return {
     showspikes:false,
     title:{text:'觀測時間',standoff:12},fixedrange:false
   },
-  yaxis:{domain:[.16,1],title:{text:'票數',standoff:16},automargin:true,rangemode:'tozero',gridcolor:'#303c44',zerolinecolor:'#53626a',tickformat:',d',fixedrange:false,
+  yaxis:{domain:[...growthPlotDomain],title:{text:'票數',standoff:16},automargin:true,rangemode:'tozero',gridcolor:'#303c44',zerolinecolor:'#53626a',tickformat:',d',fixedrange:false,
     ...(growthYRange ? {range:[...growthYRange],autorange:false} : {autorange:true}),minallowed:0},
   yaxis2:{domain:[0,.06],range:[0,1],visible:false,fixedrange:true},
-  shapes:comparisonShapes(),
+  shapes:growthShapes(station),
   annotations:[{xref:'paper',yref:'paper',x:0,y:.035,text:'觀測',showarrow:false,xanchor:'right',xshift:-12,font:{size:10,color:'#8fabb8'}}],
   uirevision:globalRevision + ':' + station.id + ':time'
 }; }

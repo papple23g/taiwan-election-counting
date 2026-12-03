@@ -224,6 +224,55 @@ function observationSegments(station) {
   return segments.filter(segment => segment.length);
 }
 
+// 票數 VS 觀測時間圖的領先背景。points 依時間排序：{time 毫秒, segment 曲線段, votes}；contenders 為最終前兩名。
+// 每點須 contenders 皆可讀才判定，可讀候選人中票數唯一最高者領先，同票列為 tie。
+// 相鄰兩點領先者相同就整段上色；換人時若兩點同段且兩人兩端皆可讀，在兩條直線交叉的時刻換色，
+// 否則（跨票板或缺值）到後一點才換色；任一端無法判定或兩端皆同票則留白。
+// 同票點以另一端的領先者為準：該人在同票者之中就整段上色（兩線在同票點分開）；
+// 否則取同票者中在另一端票數最高者，照一般換人規則找交叉點。
+// 整張沒有票板（所有候選人都缺讀）的影格不帶領先資訊，與曲線一樣直接略過。
+function leaderIntervals(points, candidateIds, contenders) {
+  if(contenders.length < 2) return [];
+  const readable = value => Number.isSafeInteger(value) && value >= 0;
+  points = points.filter(point => candidateIds.some(id => readable(point.votes?.[id])));
+  const states = points.map(point => {
+    if(!contenders.every(id => readable(point.votes?.[id]))) return null;
+    const values = candidateIds.filter(id => readable(point.votes?.[id])).map(id => [id,point.votes[id]]);
+    const top = Math.max(...values.map(([,value]) => value));
+    const leaders = values.filter(([,value]) => value === top).map(([id]) => id);
+    return {leaders,tie:leaders.length > 1};
+  });
+  const intervals = [];
+  const add = (id, start, end) => {
+    if(!(end > start)) return;
+    const last = intervals[intervals.length-1];
+    if(last && last.id === id && last.end === start) last.end = end;
+    else intervals.push({id,start,end});
+  };
+  const lead = (state, other, otherPoint) => {
+    if(!state.tie) return state.leaders[0];
+    if(state.leaders.includes(other.leaders[0])) return other.leaders[0];
+    const value = id => readable(otherPoint.votes?.[id]) ? otherPoint.votes[id] : -1;
+    return state.leaders.reduce((best,id) => value(id) > value(best) ? id : best);
+  };
+  for(let index=1;index<points.length;index++) {
+    const before = states[index-1], after = states[index];
+    const start = points[index-1], end = points[index];
+    if(!before || !after || !(end.time > start.time) || (before.tie && after.tie)) continue;
+    const first = lead(before,after,end), second = lead(after,before,start);
+    if(first === second) { add(first,start.time,end.time); continue; }
+    const margin = point => readable(point.votes?.[first]) && readable(point.votes?.[second]) ? point.votes[first] - point.votes[second] : null;
+    const marginBefore = margin(start), marginAfter = margin(end);
+    const sameSegment = start.segment !== undefined && start.segment !== null && start.segment === end.segment;
+    if(sameSegment && marginBefore !== null && marginAfter !== null && marginBefore > 0 && marginAfter < 0) {
+      const cross = start.time + (end.time - start.time) * marginBefore / (marginBefore - marginAfter);
+      add(first,start.time,cross);
+      add(second,cross,end.time);
+    } else add(first,start.time,end.time);
+  }
+  return intervals;
+}
+
 const minimumCompleteCount = 10;
 
 function trendSummary(context, station) {
@@ -253,5 +302,5 @@ function trendSummary(context, station) {
     windowMode:progresses.length && minProgress < 90 && maxProgress > 10 ? '10-90' : 'available'};
 }
 
-global.ElectionArchive = Object.freeze({loadData,loadPlotly,isAnalysisEligible,isPrimaryPresentation,rowAxisX,frameTimeLabel,voteRatio,rowProgress,comparisonCandidates,comparisonVoteTotal,comparisonFinalRatio,observationSegments,calculateTrendError,trendSummary,minimumCompleteCount});
+global.ElectionArchive = Object.freeze({loadData,loadPlotly,isAnalysisEligible,isPrimaryPresentation,rowAxisX,frameTimeLabel,voteRatio,rowProgress,comparisonCandidates,comparisonVoteTotal,comparisonFinalRatio,observationSegments,leaderIntervals,calculateTrendError,trendSummary,minimumCompleteCount});
 })(globalThis);

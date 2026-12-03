@@ -128,3 +128,131 @@ test('所有選舉的曲線都不會跨過同來源另一段曲線的觀測時�
     assert.ok(segment.some(row => row.panelGroup === 'main'),sourceId + ' ' + time + ' 應與主票板同段');
   }
 });
+
+const point = (time,votes,segment = 0) => ({time,segment,votes});
+
+test('領先背景：同一人領先整段上色，換人時在直線交叉處換色', () => {
+  const points = [point(0,{a:10,b:5}),point(10,{a:20,b:8}),point(20,{a:22,b:30}),point(30,{a:25,b:40})];
+  assert.deepEqual(archive.leaderIntervals(points,['a','b'],['a','b']),[
+    {id:'a',start:0,end:10+10*12/20},{id:'b',start:16,end:30}]);
+});
+
+test('領先背景：跨票板或缺值換人時，到後一個觀測點才換色', () => {
+  const crossBoard = [point(0,{a:10,b:5},0),point(10,{a:12,b:20},1),point(20,{a:13,b:25},1)];
+  assert.deepEqual(archive.leaderIntervals(crossBoard,['a','b'],['a','b']),[{id:'a',start:0,end:10},{id:'b',start:10,end:20}]);
+  const thirdUnread = [point(0,{a:10,b:5}),point(10,{a:12,b:6,c:30})];
+  assert.deepEqual(archive.leaderIntervals(thirdUnread,['a','b','c'],['a','b']),[{id:'a',start:0,end:10}]);
+  const thirdCrosses = [point(0,{a:10,b:5,c:1}),point(10,{a:12,b:6,c:33})];
+  assert.deepEqual(archive.leaderIntervals(thirdCrosses,['a','b','c'],['a','b']),[{id:'a',start:0,end:3},{id:'c',start:3,end:10}]);
+});
+
+test('領先背景：同票點視為交叉點，前兩名缺讀或兩端同票時留白，無票板影格直接略過', () => {
+  const tie = [point(0,{a:10,b:10}),point(10,{a:12,b:20}),point(20,{a:30,b:30}),point(30,{a:31,b:30})];
+  assert.deepEqual(archive.leaderIntervals(tie,['a','b'],['a','b']),[{id:'b',start:0,end:20},{id:'a',start:20,end:30}]);
+  const missing = [point(0,{a:10,b:5}),point(10,{a:12}),point(20,{a:15,b:6}),point(30,{a:16,b:7})];
+  assert.deepEqual(archive.leaderIntervals(missing,['a','b'],['a','b']),[{id:'a',start:20,end:30}]);
+  const noBoard = [point(0,{a:10,b:5}),point(10,{a:null,b:null}),point(20,{a:15,b:30})];
+  assert.deepEqual(archive.leaderIntervals(noBoard,['a','b'],['a','b']),[{id:'a',start:0,end:20*5/20},{id:'b',start:5,end:20}]);
+  const minorMissing = [point(0,{a:10,b:5}),point(10,{a:12,b:6})];
+  assert.deepEqual(archive.leaderIntervals(minorMissing,['a','b','c'],['a','b']),[{id:'a',start:0,end:10}]);
+  assert.deepEqual(archive.leaderIntervals([point(0,{a:1,b:1}),point(10,{a:2,b:2})],['a','b'],['a','b']),[]);
+  assert.deepEqual(archive.leaderIntervals([point(5,{a:1,b:0}),point(5,{a:0,b:1})],['a','b'],['a','b']),[]);
+});
+
+test('領先背景：同票後由第三人領先時，取同票者中與其交叉的時刻換色', () => {
+  const tieToThird = [point(0,{a:10,b:10,c:1}),point(10,{a:11,b:12,c:15})];
+  assert.deepEqual(archive.leaderIntervals(tieToThird,['a','b','c'],['a','b']),[{id:'b',start:0,end:7.5},{id:'c',start:7.5,end:10}]);
+  const thirdToTie = [point(0,{a:11,b:12,c:15}),point(10,{a:20,b:20,c:16})];
+  assert.deepEqual(archive.leaderIntervals(thirdToTie,['a','b','c'],['a','b']),[{id:'c',start:0,end:30/7},{id:'b',start:30/7,end:10}]);
+});
+
+test('領先背景：少於兩名比較對象不上色，沒有段號時不內插', () => {
+  const points = [point(0,{a:10,b:5}),point(10,{a:12,b:20})];
+  assert.deepEqual(archive.leaderIntervals(points,['a','b'],['a']),[]);
+  const unknownSegment = points.map(({time,votes}) => ({time,votes}));
+  assert.deepEqual(archive.leaderIntervals(unknownSegment,['a','b'],['a','b']),[{id:'a',start:0,end:10}]);
+});
+
+test('所有選舉的領先背景都涵蓋應上色區段、在無法判定處留白，且與觀測點的領先者一致', () => {
+  const readable = value => Number.isSafeInteger(value) && value >= 0;
+  const millis = row => Date.parse(archive.rowAxisX(row) + 'Z');
+  const contexts = Object.values(elections).flatMap(election => (election.counties ? election.counties
+    : election.stations?.length ? [election] : []).map(context => ({context,date:context.electionDate || election.electionDate})));
+  const problems = [];
+  let charts = 0, changes = 0, coveredPairs = 0, blankPairs = 0;
+  for (const {context,date} of contexts) {
+    const ids = (context.candidates || []).map(candidate => candidate.id);
+    const window = [date + 'T16:00:00',date + 'T22:00:00'];
+    for (const station of context.stations || []) {
+      const segmentOf = new Map();
+      archive.observationSegments(station).forEach((rows,index) => rows.forEach(row => segmentOf.set(row,index)));
+      // 與 index.html 的 growthRows 相同：主要觀測、有圖上時間、落在 16:00–22:00。
+      const rows = station.observations.filter(row => {
+        const x = archive.rowAxisX(row);
+        return archive.isPrimaryPresentation(row) && x !== null && x >= window[0] && x <= window[1];
+      }).sort((left,right) => millis(left) - millis(right) || left.index - right.index);
+      const latest = id => rows.reduce((last,row) => readable(row.votes?.[id]) ? row.votes[id] : last,-1);
+      const contenders = ids.map((id,index) => ({id,index,votes:latest(id)})).filter(item => item.votes >= 0)
+        .sort((left,right) => right.votes - left.votes || left.index - right.index).slice(0,2).map(item => item.id);
+      if (contenders.length < 2) continue;
+      const points = rows.map(row => ({time:millis(row),segment:segmentOf.get(row),votes:row.votes}));
+      const intervals = archive.leaderIntervals(points,ids,contenders);
+      charts++;
+      changes += intervals.filter((interval,index) => index && intervals[index-1].id !== interval.id).length;
+      const label = time => station.id + ' ' + new Date(time).toISOString().slice(0,19);
+      intervals.forEach((interval,index) => {
+        if (!(interval.end > interval.start) || (index && interval.start < intervals[index-1].end) || !ids.includes(interval.id))
+          problems.push(label(interval.start) + ' 區間順序或候選人錯誤');
+      });
+      const covered = (id,start,end) => {
+        let reach = start;
+        for (const interval of intervals) if (interval.id === id && interval.start <= reach && interval.end > reach) reach = interval.end;
+        return reach >= end;
+      };
+      const overlaps = (start,end) => intervals.some(interval => interval.start < end && interval.end > start);
+      // 預期值：略過無票板影格後，逐對檢查相鄰兩點。
+      const boards = points.filter(item => ids.some(id => readable(item.votes?.[id])));
+      const leaderOf = item => {
+        if (!contenders.every(id => readable(item.votes?.[id]))) return null;
+        const top = Math.max(...ids.filter(id => readable(item.votes?.[id])).map(id => item.votes[id]));
+        const leaders = ids.filter(id => readable(item.votes?.[id]) && item.votes[id] === top);
+        return leaders.length === 1 ? leaders[0] : 'tie';
+      };
+      for (let index = 1; index < boards.length; index++) {
+        const start = boards[index-1], end = boards[index];
+        if (!(end.time > start.time)) continue;
+        const before = leaderOf(start), after = leaderOf(end);
+        if (before === null || after === null || (before === 'tie' && after === 'tie')) {
+          blankPairs++;
+          if (overlaps(start.time,end.time)) problems.push(label(start.time) + ' 應留白');
+        } else if (before === after) {
+          coveredPairs++;
+          if (!covered(before,start.time,end.time)) problems.push(label(start.time) + ' 應整段為 ' + before);
+        } else if (before !== 'tie' && after !== 'tie') {
+          // 換人：舊領先者從前一點延續到換色時刻（交叉點或後一點），其後到後一點由新領先者上色。
+          const handoff = intervals.find(interval => interval.id === before && interval.start <= start.time && interval.end > start.time);
+          const switchAt = handoff ? Math.min(handoff.end,end.time) : null;
+          const gap = item => readable(item.votes?.[before]) && readable(item.votes?.[after]) ? item.votes[before] - item.votes[after] : null;
+          const crosses = start.segment !== undefined && start.segment === end.segment && gap(start) > 0 && gap(end) < 0;
+          const expected = crosses ? start.time + (end.time - start.time) * gap(start) / (gap(start) - gap(end)) : end.time;
+          if (switchAt === null || Math.abs(switchAt - expected) > 1 || (switchAt < end.time && !covered(after,switchAt,end.time)))
+            problems.push(label(start.time) + ' 換手區段錯誤');
+        }
+      }
+      // 區間內部的觀測點必須由該區間的候選人領先（同票點須包含該候選人）。
+      const sameMoment = item => boards.some(other => other !== item && other.time === item.time && leaderOf(other) !== null);
+      for (const item of boards) {
+        const inside = intervals.filter(interval => interval.start < item.time && item.time < interval.end);
+        if (!inside.length) continue;
+        const leader = leaderOf(item);
+        if (leader === null && sameMoment(item)) continue;
+        const top = Math.max(...ids.filter(id => readable(item.votes?.[id])).map(id => item.votes[id]));
+        if (leader === null || inside.some(interval => !(readable(item.votes?.[interval.id]) && item.votes[interval.id] === top)))
+          problems.push(label(item.time) + ' 區間內領先者不符');
+      }
+    }
+  }
+  assert.deepEqual(problems,[]);
+  assert.ok(charts > 500 && changes > 100 && coveredPairs > 10000 && blankPairs > 100,
+    '應涵蓋全部圖表：' + charts + ' 張、換手 ' + changes + ' 次、上色 ' + coveredPairs + ' 對、留白 ' + blankPairs + ' 對');
+});
