@@ -1,0 +1,161 @@
+.project-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 14px;
+  margin-bottom: 14px;
+  font: 600 14px/1.4 "Microsoft JhengHei", "PingFang TC", sans-serif;
+}
+.project-bar .site-name, .project-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.project-bar .site-name { color: #edf2f4; }
+.project-bar .project-links {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 0 auto;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 400;
+}
+.project-links a { gap: 6px; color: #b8cbd7; padding: 0 3px; }
+.project-bar a:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+.project-bar a:focus-visible { outline: 2px solid #edc46a; outline-offset: 2px; border-radius: 3px; }
+.project-links svg { flex: none; }
+.project-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-left: 1px solid #53626a;
+  margin-left: 2px;
+  padding-left: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.project-stars[hidden] { display: none; }
+
+.page.election-shell {
+  display: grid;
+  grid-template-columns: clamp(166px, 15vw, 208px) minmax(0, 1fr);
+  grid-template-areas: "brand brand" "modes modes" "years content";
+  align-items: start;
+  column-gap: clamp(18px, 2.4vw, 36px);
+  width: min(100%, 1540px);
+  max-width: none;
+  margin: auto;
+  padding: 16px clamp(16px, 2.4vw, 36px) 44px;
+  box-sizing: border-box;
+}
+.election-shell:has([data-page="statistics"]) { max-width: 1360px; }
+.election-shell > .project-bar { grid-area: brand; margin: 0 0 5px; }
+.page-content { grid-area: content; min-width: 0; }
+.site-navigation {
+  grid-area: modes;
+  display: flex;
+  align-items: stretch;
+  gap: clamp(14px, 2.2vw, 30px);
+  margin: 0 0 24px;
+  padding: 0;
+  border-bottom: 1px solid #3d4b52;
+  font-size: 15px;
+}
+.site-navigation > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 3px;
+  box-sizing: border-box;
+  border-bottom: 3px solid transparent;
+  color: #c1cdd2;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.site-navigation > [aria-current="page"] { color: #f1cf82; border-bottom-color: currentColor; font-weight: 700; }
+.year-rail {
+  grid-area: years;
+  position: sticky;
+  top: 16px;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 15px 10px 10px;
+  background: #182025;
+  border: 1px solid #35434b;
+  border-radius: 8px;
+  scrollbar-width: thin;
+}
+.year-rail h2, .drawer-heading strong {
+  margin: 0 0 10px;
+  padding: 0 8px;
+  border: 0;
+  color: #e7edf0;
+  font: 700 15px/1.5 "Microsoft JhengHei", "PingFang TC", sans-serif;
+}
+.year-list { display: grid; gap: 3px; margin: 0; padding: 0; }
+.year-list a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 5px 11px;
+  border-inline-start: 3px solid transparent;
+  border-radius: 3px;
+  color: #d8e2e8;
+  text-decoration: none;
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+.year-number { font-weight: 650; font-size: 18px; font-variant-numeric: tabular-nums; }
+.year-kind { color: #b0bfc6; font-size: 13px; }
+.year-list a[data-all-years] { font-size: 15px; }
+.year-list a[aria-current="page"] { border-inline-start-color: #edc46a; background: #34342c; color: #ffe4a3; }
+.year-list a[aria-current="page"] .year-kind { color: #edcf8e; }
+.year-list a:hover { background: #26343d; color: #fff; }
+.site-navigation a:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+.site-navigation a:focus-visible, .year-list a:focus-visible, .year-menu:focus-visible, .drawer-heading button:focus-visible {
+  outline: 2px solid #edc46a;
+  outline-offset: -2px;
+}
+.year-menu, .year-drawer:not([open]) { display: none; }
+.year-drawer { color: #edf2f4; background: #182025; border: 0; border-right: 1px solid #516169; }
+.year-drawer[open] {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(84vw, 320px);
+  max-width: 100%;
+  height: 100%;
+  max-height: 100%;
+  margin: 0;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+.year-drawer::backdrop { background: #05090cc9; }
+html:has(.year-drawer[open]) { overflow: hidden; }
+.drawer-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.drawer-heading strong { margin: 0; font-size: 18px; }
+.drawer-heading button { min-width: 52px; min-height: 44px; color: #d9e4e8; background: transparent; border: 1px solid #53626a; border-radius: 4px; cursor: pointer; }
+@media (max-width: 760px) {
+  .page.election-shell { display: block; padding: 12px 16px 32px; }
+  .site-navigation { margin-bottom: 12px; gap: 20px; }
+  .year-rail { position: static; max-height: none; margin-bottom: 18px; }
+  .year-rail .year-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .year-drawer-ready .year-rail { display: none; }
+  .year-drawer-ready .year-menu {
+    display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px;
+    margin: 0 0 18px; padding: 8px 12px; border: 1px solid #696448; border-radius: 5px;
+    font: 600 15px/1.4 "Microsoft JhengHei", "PingFang TC", sans-serif;
+    color: #f1cf82; background: #282b26; cursor: pointer;
+  }
+  .menu-lines { display: inline-block; width: 15px; height: 12px; border-block: 2px solid currentColor; box-sizing: border-box; }
+  .menu-lines::after { display: block; content: ""; margin-top: 3px; border-top: 2px solid currentColor; }
+  .year-menu strong { margin-inline-start: auto; color: #f6e2b0; font-size: 14px; }
+}

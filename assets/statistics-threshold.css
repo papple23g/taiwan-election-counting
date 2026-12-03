@@ -1,0 +1,115 @@
+#threshold-panel { container-type: inline-size; min-width: 0; }
+.threshold-controls,.threshold-drill{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px 18px;margin:14px 0}
+.threshold-controls fieldset,.quantile-marks{border:0;min-width:0;margin:0;padding:0}
+.threshold-controls legend,.threshold-controls label,.quantile-marks legend,.threshold-drill label{font-size:14px;color:var(--text)}
+.threshold-controls legend,.quantile-marks legend{padding:0;margin-bottom:6px}
+.threshold-controls .range-options{margin:0}.threshold-controls label{display:grid;gap:6px}.threshold-controls [hidden]{display:none}
+.threshold-controls select,.threshold-controls button,.threshold-drill select,.threshold-drill button{min-height:44px;max-width:100%;font-size:15px}
+.quantile-marks{margin:16px 0 8px}.quantile-choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.quantile-choice{display:flex;gap:8px;align-items:center;padding:9px 10px;min-height:54px;border:1px solid var(--border);border-radius:5px;color:var(--text);background:var(--surface);cursor:pointer}
+.quantile-choice input{accent-color:#edc46a;flex:none;margin:0}.quantile-choice:has(:checked){border-color:#edc46a;background:#2a2c27}.quantile-choice:focus-within{outline:2px solid #edc46a;outline-offset:2px}
+.quantile-choice span span,.quantile-choice strong{display:block}.quantile-name{color:var(--muted);font-size:12px}.quantile-choice strong{font-size:16px;font-variant-numeric:tabular-nums}
+.threshold-drill{align-items:center}.threshold-drill select{min-width:0}.threshold-drill button{padding:6px 14px}
+@container(max-width:600px){.quantile-choices{grid-template-columns:repeat(2,minmax(0,1fr))}.threshold-drill label{flex-basis:100%}}
+
+html { scroll-padding-block-start: 80px; scrollbar-gutter: stable; }
+
+.statistics-jumps {
+  gap: 3px 14px;
+  margin: 12px 0 9px;
+}
+.statistics-jumps a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 14px;
+}
+.statistics-scope {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px 24px;
+  min-height: 61px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #1b242a;
+  box-shadow: 0 3px 10px #080c0e55;
+}
+.statistics-election,
+.statistics-county {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.statistics-election strong { font-size: 15px; color: #f6e2b0; }
+.statistics-county label { flex: none; }
+.statistics-county select { min-height: 44px; min-width: 0; font-size: 15px; }
+
+.time-option {
+  width: fit-content;
+  min-height: 44px;
+  padding: 0 8px;
+  border-radius: 5px;
+  font-size: 14px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.threshold-controls .vote-county-note {
+  flex-basis: 100%;
+  margin: 0;
+}
+.threshold-drill { gap: 8px; }
+.threshold-drill select { flex: 0 1 auto; }
+.threshold-drill button { flex: none; }
+
+.statistics-bin-dialog {
+  width: min(94vw, 1330px);
+  max-width: none;
+  max-height: 88vh;
+  max-height: 88dvh;
+  padding: clamp(12px, 2vw, 22px);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #171e23;
+  color: var(--text);
+}
+.statistics-bin-dialog[open] { display: flex; flex-direction: column; }
+.statistics-bin-dialog::backdrop { background: #05090bcc; }
+html:has(.statistics-bin-dialog[open]) { overflow: hidden; }
+.statistics-bin-header { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
+.statistics-bin-header h2 { margin: 0; font-size: 20px; }
+.statistics-bin-header p { margin: 2px 0 0; }
+.statistics-bin-header button { min-height: 44px; white-space: nowrap; }
+.statistics-bin-hint { margin: 6px 0 0; }
+.statistics-bin-dialog .table-wrap { min-height: 0; overflow: auto; overscroll-behavior: contain; margin-top: 8px; }
+.statistics-bin-dialog th { position: sticky; top: 0; background: #1c2429; }
+
+@media (max-width: 760px) {
+  .statistics-scope { gap: 8px; padding-inline: 8px; }
+  .year-drawer-ready .statistics-scope #statistics-election { display: none; }
+  .year-drawer-ready .statistics-scope #year-menu {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 0;
+    min-height: 44px;
+    margin: 0;
+    padding: 5px 8px;
+    gap: 6px;
+  }
+  .statistics-scope #year-menu .menu-lines { flex: none; }
+  .statistics-scope #year-menu strong { margin: 0; white-space: nowrap; }
+  .statistics-county { flex: 1; justify-content: flex-end; gap: 5px; }
+  .statistics-county select { padding-inline: 5px 15px; }
+  #time-hist,#threshold-hist { height:calc(310px + var(--percentile-extra-height,0px)); }
+}
+@media (max-width: 560px) {
+  .threshold-drill label { flex-basis: 100%; }
+  .threshold-drill select { flex: 1; width: 0; padding-inline: 8px 20px; font-size: 14px; }
+}

@@ -8,4 +8,4 @@
 
 [進入網站](https://taiwan-votetrace.papple23g.com/) · [回報問題](https://github.com/papple23g/taiwan-election-counting/issues)
 
-靜態選舉頁（elections/*.html）與統計頁預填內容由 `node tools/build-election-pages.mjs` 依現有資料重新產生；發佈前可用 `--check` 確認沒有過期。需要 Node 18+，無第三方套件。
+執行 `node tools/build-election-pages.mjs` 可更新各頁共用的頁首、年份導覽、統計頁預填內容與資產版本。發佈前用 `--check` 確認內容為最新。需要 Node 18+，無第三方套件。

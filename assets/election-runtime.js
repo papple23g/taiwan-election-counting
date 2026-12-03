@@ -40,20 +40,21 @@ function rowAxisX(row) {
   return row.x;
 }
 
-function frameTimeLabel(row, includeDate = false) {
+function frameTimeLabel(row, includeDate = false, includeEstimateBasis = true) {
   const verification = typeof row.timeVerification === 'object' ? row.timeVerification?.status : row.timeVerification;
   if (verification === 'unverified' || verification === 'metadata_only' || row.timeAlignment === 'metadata_only') return '直播時間待核實';
   const x = rowAxisX(row);
   const estimateBasis = isUnverifiedLiveStart(row) ? '依影片位置估算，直播起算時間待核實' : row.timeBasisLabel || '依直播起始時間估算';
+  const estimate = value => '約 ' + value + (includeEstimateBasis ? '（' + estimateBasis + '）' : '');
   if (!x) {
     if (row.excludedFromAnalysis && ['animated_transition', 'before_counting', 'filmed_campaign_screen'].includes(row.observationEligibility)) {
       if (row.onScreenClock) return row.onScreenClock;
-      if (row.timeEstimate && row.x) return '約 ' + row.x.slice(11, 16) + '（' + estimateBasis + '）';
+      if (row.timeEstimate && row.x) return estimate(row.x.slice(11, 16));
     }
     return row.x || row.time || row.rawTime || row.onScreenClock ? '直播時間待核實' : '時計缺讀';
   }
   const date = includeDate ? x.slice(0, 10) + ' ' : '';
-  if (row.timeEstimate || isUnverifiedLiveStart(row)) return '約 ' + date + x.slice(11, 16) + '（' + estimateBasis + '）';
+  if (row.timeEstimate || isUnverifiedLiveStart(row)) return estimate(date + x.slice(11, 16));
   const clock = row.timeBasis === 'on_screen_clock' && row.time ? row.time : x.slice(11, 19);
   const display = row.clockPrecision === 'minute' ? clock.slice(0, 5) : clock;
   const uncertainty = Number.isFinite(row.timeUncertaintySeconds) && row.timeUncertaintySeconds > 0
@@ -155,11 +156,13 @@ function lowerThanCurve(latest, row) {
 }
 
 const maximumSpikeReadings = 3;
+const outlierSegments = new WeakSet();
 
 // 同一來源的主要觀測依時間串成一條曲線，不同票板輪流出現也不另拉平行線，曲線不畫下降段。
-// gapBefore 與 timeSegmentId 是逐票板標記，只在前一點同票板時套用；跨票板只有兩點都標了不同時間段才斷開。
+// gapBefore 與 timeSegmentId 是逐票板標記，只在前一點同票板時套用；跨票板只有兩點都標了不同時間段才另起一段。
 // 讀值低於曲線時：下一筆可比較的讀值接得回曲線，該筆列為離群點；
 // 接得上最近 1–3 筆之前的曲線，那幾筆列為誤讀尖峰；兩者皆否才從該筆另起一段。
+// 離群點與誤讀尖峰各自成一段並標記（isOutlierSegment），圖上只畫點；其餘各段時間互不重疊，圖表依時間接成一條線。
 // 同一影格兩塊票板讀值不同時不互相連線，保留較新的讀值。
 function observationSegments(station) {
   const rows = station.observations.filter(isPrimaryPresentation);
@@ -170,6 +173,11 @@ function observationSegments(station) {
   const sameFrame = (left, right) => videoOf(left) === videoOf(right) && Number.isFinite(left.videoOffset) && left.videoOffset === right.videoOffset;
   const readingsDiffer = (left, right) => voteReadings(right).some(([id,value]) => Number.isSafeInteger(left.votes?.[id]) && left.votes[id] !== value);
   let active = null;
+  const isolate = row => {
+    const outlier = [row];
+    outlierSegments.add(outlier);
+    segments.push(outlier);
+  };
   const joinState = row => {
     if(!active || videoOf(row) !== active.video) return 'restart';
     const source = sourceOf(row);
@@ -194,7 +202,7 @@ function observationSegments(station) {
       if(lowerThanCurve(before.latest,row)) continue;
       for(const {row:spike} of active.readings.splice(-depth)) {
         active.rows.splice(active.rows.indexOf(spike),1);
-        segments.push([spike]);
+        isolate(spike);
       }
       active.latest = before.latest;
       active.source = before.source;
@@ -208,7 +216,7 @@ function observationSegments(station) {
     const lastReading = active?.readings[active.readings.length-1]?.row;
     if(state === 'append' && lastReading && sameFrame(lastReading,row) && readingsDiffer(lastReading,row)) dropRecentReadings(row,1);
     if(state === 'conflict') {
-      if(rejoinsAhead(index)) { segments.push([row]); continue; }
+      if(rejoinsAhead(index)) { isolate(row); continue; }
       state = dropRecentReadings(row,Math.min(maximumSpikeReadings,active.readings.length-1)) ? 'append' : 'restart';
     }
     if(state === 'restart') {
@@ -224,10 +232,65 @@ function observationSegments(station) {
   return segments.filter(segment => segment.length);
 }
 
-// 票數 VS 觀測時間圖的領先背景。points 依時間排序：{time 毫秒, segment 曲線段, votes}；contenders 為最終前兩名。
+function isOutlierSegment(segment) {
+  return outlierSegments.has(segment);
+}
+
+// 圖表的連線順序。rows 是圖上的資料列（已依圖的順序排列），回傳 rows 的索引：
+// 離群點以外的各段依 rows 的順序接成一條線；離群點排在最後，每點前放一個 null，只畫點、不連線。
+function curveRowOrder(station, rows) {
+  const positions = new Map(rows.map((row,index) => [row,index]));
+  const line = [], outliers = [];
+  for(const segment of observationSegments(station)) {
+    const target = isOutlierSegment(segment) ? outliers : line;
+    for(const row of segment) if(positions.has(row)) target.push(positions.get(row));
+  }
+  line.sort((left,right) => left-right);
+  outliers.sort((left,right) => left-right);
+  return [...line,...outliers.flatMap(index => [null,index])];
+}
+
+// 走勢偏差圖的資料列順序。觀測清單不一定依影片先後排列（例如較晚的影片排在前面），
+// 因此不同影片依各自最早的已知時間排序；同一影片維持傳入的觀測順序（片內以影片位置為準，不因時計誤讀重排）。
+// 整支影片都沒有時間時，跟在觀測清單中的前一支影片之後。
+function videoOrderedRows(station, rows) {
+  const videos = new Map();
+  for(const row of rows) {
+    const video = row.videoHref || station.videoHref;
+    if(!videos.has(video)) videos.set(video,{order:videos.size,start:Infinity,rows:[]});
+    const entry = videos.get(video);
+    entry.rows.push(row);
+    const x = rowAxisX(row);
+    const time = x === null ? NaN : Date.parse(/[Zz]$|[+-]\d{2}:?\d{2}$/.test(x) ? x : x + 'Z');
+    if(time < entry.start) entry.start = time;
+  }
+  if(videos.size < 2) return rows;
+  let previous = -Infinity;
+  for(const entry of videos.values()) {
+    if(entry.start === Infinity) entry.start = previous;
+    previous = entry.start;
+  }
+  return [...videos.values()].sort((left,right) => left.start-right.start || left.order-right.order).flatMap(entry => entry.rows);
+}
+
+// 依 curveRowOrder 的順序重排 Plotly 曲線：主線略過 y 缺值的點，與 connectgaps 的跨缺讀連線一致；
+// 離群點前以 null 斷開，只畫點，頭尾與相鄰處不留多餘的 null。順序不變時原樣回傳。
+function segmentedTrace(trace, order) {
+  if(order.length === trace.x.length && order.every((index,position) => index === position)) return trace;
+  const kept = [];
+  for(const index of order) {
+    if(index === null) { if(kept.length && kept[kept.length-1] !== null) kept.push(null); }
+    else if(trace.y[index] !== null && trace.y[index] !== undefined) kept.push(index);
+  }
+  if(kept[kept.length-1] === null) kept.pop();
+  const arrange = values => values && kept.map(index => index === null ? null : values[index]);
+  return {...trace,x:arrange(trace.x),y:arrange(trace.y),customdata:arrange(trace.customdata),connectgaps:false};
+}
+
+// 票數 VS 觀測時間圖的領先背景。points 是曲線上的觀測（不含離群點），依時間排序：{time 毫秒, votes}；contenders 為最終前兩名。
 // 每點須 contenders 皆可讀才判定，可讀候選人中票數唯一最高者領先，同票列為 tie。
-// 相鄰兩點領先者相同就整段上色；換人時若兩點同段且兩人兩端皆可讀，在兩條直線交叉的時刻換色，
-// 否則（跨票板或缺值）到後一點才換色；任一端無法判定或兩端皆同票則留白。
+// 相鄰兩點領先者相同就整段上色；換人時若兩人兩端皆可讀，在兩條直線交叉的時刻換色（曲線跨票板也相連，一樣內插），
+// 否則（缺值）到後一點才換色；任一端無法判定或兩端皆同票則留白。
 // 同票點以另一端的領先者為準：該人在同票者之中就整段上色（兩線在同票點分開）；
 // 否則取同票者中在另一端票數最高者，照一般換人規則找交叉點。
 // 整張沒有票板（所有候選人都缺讀）的影格不帶領先資訊，與曲線一樣直接略過。
@@ -263,8 +326,7 @@ function leaderIntervals(points, candidateIds, contenders) {
     if(first === second) { add(first,start.time,end.time); continue; }
     const margin = point => readable(point.votes?.[first]) && readable(point.votes?.[second]) ? point.votes[first] - point.votes[second] : null;
     const marginBefore = margin(start), marginAfter = margin(end);
-    const sameSegment = start.segment !== undefined && start.segment !== null && start.segment === end.segment;
-    if(sameSegment && marginBefore !== null && marginAfter !== null && marginBefore > 0 && marginAfter < 0) {
+    if(marginBefore !== null && marginAfter !== null && marginBefore > 0 && marginAfter < 0) {
       const cross = start.time + (end.time - start.time) * marginBefore / (marginBefore - marginAfter);
       add(first,start.time,cross);
       add(second,cross,end.time);
@@ -302,5 +364,5 @@ function trendSummary(context, station) {
     windowMode:progresses.length && minProgress < 90 && maxProgress > 10 ? '10-90' : 'available'};
 }
 
-global.ElectionArchive = Object.freeze({loadData,loadPlotly,isAnalysisEligible,isPrimaryPresentation,rowAxisX,frameTimeLabel,voteRatio,rowProgress,comparisonCandidates,comparisonVoteTotal,comparisonFinalRatio,observationSegments,leaderIntervals,calculateTrendError,trendSummary,minimumCompleteCount});
+global.ElectionArchive = Object.freeze({loadData,loadPlotly,isAnalysisEligible,isPrimaryPresentation,rowAxisX,frameTimeLabel,voteRatio,rowProgress,comparisonCandidates,comparisonVoteTotal,comparisonFinalRatio,observationSegments,isOutlierSegment,curveRowOrder,videoOrderedRows,segmentedTrace,leaderIntervals,calculateTrendError,trendSummary,minimumCompleteCount});
 })(globalThis);
