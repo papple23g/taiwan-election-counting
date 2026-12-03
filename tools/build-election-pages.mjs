@@ -90,13 +90,14 @@ function official(context, year, countyId) {
     if (!candidates.length || !votes.every(value => Number.isSafeInteger(value) && value >= 0)) return null;
     const explicit = context.ratioPlot?.validVotes;
     validVotes = Number.isSafeInteger(explicit) && explicit > 0 && explicit >= votes.reduce((sum, value) => sum + value, 0) ? explicit : null;
+    trackedTotal = context.comparisonCandidateIds?.length ? archive.comparisonVoteTotal(context) : null;
     rows = candidates.map((candidate, i) => ({ name: candidate.name, party: candidate.party, votes: votes[i],
       percent: validVotes ? percent(votes[i] * 100 / validVotes) : '缺值', tracked: true }));
   }
   const top = Math.max(...rows.map(row => row.votes));
   const leaders = rows.filter(row => row.votes === top);
   return { rows, finalVotes, validVotes, trackedTotal, partial: trackedTotal !== null && trackedTotal !== validVotes,
-    winner: leaders.length === 1 ? leaders[0] : null,
+    winner: leaders.length === 1 ? leaders[0] : null, versionNote: officialResults.versionNote(year,countyId),
     profileHref: record?.profileHref || null,
     sourceHref: record?.sourceHref || (isHttp(context.ratioPlot?.sourceHref) ? context.ratioPlot.sourceHref : null),
     sourceLabel: record ? '中央選舉委員會選舉資料庫：候選人得票與公布得票率' : context.ratioPlot?.sourceLabel || null };
@@ -171,8 +172,8 @@ function renderRace(e, race) {
     ? `<div class="table-wrap"><table><caption>官方最終得票（${off.validVotes ? '有效票 ' + fmt.format(off.validVotes) + ' 票' + (off.profileHref ? '，共 ' + off.rows.length + ' 位候選人' : '') : '有效票數待核對，得票率缺值'}）</caption>`
       + '<thead><tr><th scope="col">候選人</th><th scope="col">政黨</th><th scope="col" class="n">官方得票</th><th scope="col" class="n">得票率</th></tr></thead><tbody>'
       + off.rows.map(row => `<tr><td>${esc(row.name)}${row.tracked ? '' : '<br><span class="note">轉播未追蹤</span>'}</td><td>${esc(row.party || '—')}</td><td class="n">${fmt.format(row.votes)}</td><td class="n">${row.percent}</td></tr>`).join('')
-      + `</tbody></table></div><p class="note">官方資料來源：${source}</p>`
-      + (off.partial ? `<p class="note">轉播觀測未收錄標示「轉播未追蹤」的候選人。下方進度與走勢偏差以追蹤候選人最終票數合計 ${fmt.format(off.trackedTotal)} 票為分母，與官方有效票不同。</p>` : '')
+      + `</tbody></table></div><p class="note">官方資料來源：${source}${off.versionNote ? ' ' + esc(off.versionNote) : ''}</p>`
+      + (off.partial ? `<p class="note">下表的開票進度以曲線比較組的最終票數合計 ${fmt.format(off.trackedTotal)} 票為分母。走勢偏差比較當選人在同一組候選人中的占比。</p>` : '')
     : '<p class="note">此選區目前沒有可核對的官方最終得票資料。</p>';
   const stationRows = race.stations.map(item => {
     const cells = candidates.map((candidate, i) => {
@@ -186,7 +187,7 @@ function renderRace(e, race) {
     return `<tr><th scope="row">${esc(name)}</th><td class="n">${fmt.format(item.primary.length)}${item.others ? `<br><span class="note">另有 ${fmt.format(item.others)} 筆補充／待確認</span>` : ''}</td>`
       + `<td class="n">${fmt.format(item.complete.length)}</td><td>${esc(coverage(record?.coverageStart))}～${esc(coverage(record?.coverageEnd))}</td>${cells}`
       + `<td class="n">${item.best && finite(item.progress) ? percent(item.progress) : '—'}</td>`
-      + `<td class="n">${finite(record?.error?.value) ? decimal(record.error.value) + ' 百分點' : '—'}</td>`
+      + `<td class="n">${finite(record?.error?.value) ? decimal(record.error.value) + ' 百分點' : esc(record?.error?.exclusion || '缺值')}</td>`
       + `<td><a href="${esc(interactive(item.station.id))}">互動曲線</a></td></tr>`;
   }).join('');
   const stationTable = race.stations.length

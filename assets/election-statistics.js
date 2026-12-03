@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  const minimumCompleteCount = 10;
+  const minimumCompleteCount = global.ElectionArchive?.minimumCompleteCount ?? 10;
   const broadcasterAliases = {
     pts: ['pts', '公視'], pts_2016: ['pts', '公視'], pts_2020: ['pts', '公視'], pts_2018: ['pts', '公視'], pts2014: ['pts', '公視'],
     cts: ['cts', '華視'], cts_2020: ['cts', '華視'], cts17_2018: ['cts', '華視'],
@@ -207,7 +207,8 @@
       }
       entry.entries.push(record);
       entry.isReference ||= record.isReference === true;
-      if (record.status === 'excluded' || !Number.isFinite(record.error?.value)) continue;
+      if (record.status === 'excluded' || !Number.isFinite(record.error?.value)
+        || !(record.error.pointCount >= minimumCompleteCount) || !(record.error.coveragePercent > 0)) continue;
       const raceKey = JSON.stringify([record.year, record.countyId]);
       let race = entry.races.get(raceKey);
       if (!race) { race = {year: record.year, values: [], coverages: []}; entry.races.set(raceKey, race); }

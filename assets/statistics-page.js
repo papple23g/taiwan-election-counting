@@ -227,9 +227,10 @@
       const row = element('tr');
       const error = record.error;
       const source = element('td', sourceName(record));
-      if (record.status === 'excluded') source.append(element('span', record.reason, 'reason'));
+      const exclusion = record.status === 'excluded' ? record.reason : error?.exclusion;
+      if (exclusion) source.append(element('span', exclusion, 'reason'));
       row.append(element('td', yearName(record)), element('td', record.countyName), source);
-      row.append(element('td', record.status === 'excluded' ? '未納入' : decimal(error?.value), 'numeric'), element('td', finite(error?.pointCount) ? count(error.pointCount) : '缺值', 'numeric'));
+      row.append(element('td', exclusion ? '未納入' : decimal(error?.value), 'numeric'), element('td', finite(error?.pointCount) ? count(error.pointCount) : '缺值', 'numeric'));
       row.append(element('td', finite(error?.minProgress) && finite(error?.maxProgress) ? percent(error.minProgress) + '–' + percent(error.maxProgress) : '缺值'));
       row.append(element('td', percent(error?.coveragePercent), 'numeric'));
       const evidence = element('td');

@@ -135,5 +135,12 @@ function lookup(year, areaId) {
     profileHref: root + 'profiles/' + election.path
   };
 }
-global.OfficialResults = Object.freeze({ lookup, formatPercent: value => value.toFixed(2) + '%' });
+function versionNote(year, areaId) {
+  if (year !== '2026-mayors') return '';
+  const version = '官方結果採中選會 12 月 2 日 17:51 公布的票數。';
+  return areaId === 'taipei'
+    ? version + '相較於 11 月 29 日 00:21 選舉夜版，蔣萬安從 781,312 票修訂為 781,665 票，蕭文乾從 2,017 票修訂為 1,664 票，全市有效票維持 1,454,408 票。'
+    : version;
+}
+global.OfficialResults = Object.freeze({ lookup, versionNote, formatPercent: value => value.toFixed(2) + '%' });
 })(globalThis);

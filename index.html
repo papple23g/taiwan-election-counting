@@ -111,7 +111,7 @@ header>div,.point-band>div{min-width:0}nav{flex-wrap:wrap;white-space:normal}.po
 <thead><tr><th scope="col">電視臺/計票單位</th><th scope="col" class="numeric" id="error-sort-header" aria-sort="ascending"><button type="button" class="error-sort" id="error-sort">走勢誤差 <span id="error-sort-direction" aria-hidden="true">↓</span></button></th></tr></thead>
 <tbody id="error-rows"></tbody>
 </table>
-<p class="error-note" id="error-explanation" title="採 10%～90% 開票進度內的已知曲線；無重疊時採全部已知曲線。">走勢誤差＝曲線與金色基準線的進度加權平均絕對偏差（百分點）。</p>
+<p class="error-note" id="error-explanation">走勢誤差是曲線與金色基準線在開票進度 10%–90% 內的加權平均絕對偏差（百分點）。來源須有至少 10 筆完整票組，且在此範圍有可比較的曲線區段。</p>
 </section>
 <details id="other-observations" class="other-observations" hidden><summary id="other-observations-title">補充與待確認觀測</summary><p>以下觀測保留原始票數與截圖，未納入曲線、走勢偏差與持續領先統計。票源未知不代表辨識錯誤；原始播出異常也不會自動改值。</p><div id="other-observation-rows" class="table-wrap" tabindex="0" role="region" aria-label="補充與待確認票數"></div></details>
 </div>
@@ -134,8 +134,8 @@ header>div,.point-band>div{min-width:0}nav{flex-wrap:wrap;white-space:normal}.po
 <script>
 if (location.protocol !== 'file:') for (const link of document.querySelectorAll('a[data-clean]')) link.setAttribute('href', link.getAttribute('href').replace(/\.html$/, ''));
 </script>
-<script src="assets/election-runtime.js?v=707d1a5f6cfe"></script>
-<script src="assets/official-results.js?v=e6f9a8bda2d4"></script>
+<script src="assets/election-runtime.js?v=d213f773276e"></script>
+<script src="assets/official-results.js?v=9b281803d9ad"></script>
 <script>
 'use strict';
 (async () => {
@@ -254,7 +254,7 @@ const defaults = {
 };
 
 let electionDate, electionLabel, candidates, stations, stationsById, hasRatio, referenceId, candidateVisible, ratioVisible;
-let allLocated, allTimes, firstTime, lastTime, fullTimeRange, timeRange, officialVoteTotal, progressSupported, observedProgressMax, fullProgressRange, progressRange, globalRevision;
+let allLocated, allTimes, firstTime, lastTime, fullTimeRange, timeRange, progressSupported, observedProgressMax, fullProgressRange, progressRange, globalRevision;
 let currentStation, observations, metadata, current, ready = false, growthRenderVersion = 0, growthQueue = Promise.resolve();
 let viewportContext, growthYRange = null, ratioYRange = null;
 let errorEntries = [], errorAscending = true;
@@ -262,7 +262,7 @@ let comparisonTime = null, comparisonTimeLabel = '';
 let frameRequestVersion = 0, frameEffectTimer = 0, frameLabelTimer = 0, frameEffectFrame = 0;
 
 function shareBounds() {
-  const final = data.ratioPlot?.finalRatio;
+  const final = archive.comparisonFinalRatio(data);
   return Number.isFinite(final) ? [Math.max(0,final-10),Math.min(100,final+10)] : [0,100];
 }
 
@@ -300,8 +300,13 @@ function officialFinal() {
   const record = results.lookup(currentYear,data.activeCountyId);
   const winner = data.candidates?.find(candidate => candidate.id === data.ratioPlot?.numeratorId);
   const row = record?.candidates.find(item => item.name === winner?.name);
-  return row ? {name:row.name,percent:results.formatPercent(row.percent),candidateCount:record.candidates.length,
-    validVotes:record.validVotes,sameBase:record.validVotes === data.ratioPlot.validVotes} : null;
+  const plot = data.ratioPlot;
+  const validVotes = record?.validVotes ?? plot?.validVotes;
+  if (!winner || !(validVotes > 0)) return null;
+  const percent = row?.percent ?? plot.finalVotes?.[winner.id] * 100 / validVotes;
+  if (!Number.isFinite(percent)) return null;
+  return {name:winner.name,percent:results.formatPercent(percent),candidateCount:record?.candidates.length ?? plot.officialCandidates?.length,
+    validVotes,sameBase:validVotes === archive.comparisonVoteTotal(data)};
 }
 function shareLabel() { return officialFinal()?.sameBase === false ? '當選人占追蹤組票數' : '當選人得票率'; }
 
@@ -309,9 +314,8 @@ function resetErrorRanking() {
   errorAscending = true;
   errorEntries = hasRatio ? stations.map((station,order) => {
     const summary = archive.trendSummary(data,station);
-    if(!summary.pointCount) return null;
-    return {sourceId:station.id,name:station.name,order,value:summary.value};
-  }).filter(Boolean) : [];
+    return {sourceId:station.id,name:station.name,order,value:summary.value,exclusion:summary.exclusion};
+  }) : [];
   renderErrorRanking();
 }
 
@@ -335,7 +339,7 @@ function renderErrorRanking() {
     const row = addText(rows,'tr','');
     row.dataset.sourceId = entry.sourceId;
     addText(row,'td',entry.name);
-    addText(row,'td',entry.value === null ? '—' : entry.value.toFixed(2) + ' 百分點','numeric');
+    addText(row,'td',entry.value === null ? entry.exclusion || '缺值' : entry.value.toFixed(2) + ' 百分點','numeric');
   }
 }
 
@@ -423,6 +427,20 @@ function updateSourceControls() {
   for(const id of ['previous-source','next-source']) document.getElementById(id).disabled = stations.length < 2;
 }
 
+function defaultStation() {
+  const original = stationsById.get(data.defaultStationId) || stations[0];
+  if (currentYear !== '2026-mayors') return original;
+  const verified = row => isPrimaryPresentation(row) && row.complete && row.timeBasis === 'on_screen_clock'
+    && row.timeVerification === 'direct_screen_clock' && rowAxisX(row) !== null;
+  if (original.observations.some(verified)) return original;
+  let preferred = original, most = 0;
+  for (const station of stations) {
+    const count = station.observations.filter(verified).length;
+    if (count > most) { preferred = station; most = count; }
+  }
+  return preferred;
+}
+
 function nextSourceId(sources,sourceId,direction) {
   if(!sources.length) return null;
   const index = Math.max(0,sources.findIndex(source => source.id === sourceId));
@@ -446,11 +464,12 @@ function switchCounty(countyId) {
   const county = election.counties?.find(item => item.id === countyId);
   if (!county) return;
   selectionInUrl = true;
-  const sourceId = county.stations?.some(station => station.id === currentStation?.id)
-    ? currentStation.id : county.defaultStationId || county.stations?.[0]?.id;
   const url = new URL(window.location);
+  const previousSource = currentYear === '2026-mayors' ? url.searchParams.get('source') : currentStation?.id;
+  const sourceId = county.stations?.some(station => station.id === previousSource)
+    ? previousSource : currentYear === '2026-mayors' ? null : county.defaultStationId || county.stations?.[0]?.id;
   applyYearQuery(url,currentYear,election,countyId);
-  if(sourceId) url.searchParams.set('source',sourceId);
+  if (sourceId) url.searchParams.set('source',sourceId);
   else url.searchParams.delete('source');
   window.history.pushState(null, '', url);
   bindElection(currentYear);
@@ -515,11 +534,7 @@ function initElectionState() {
   growthYRange = null;
   ratioYRange = shareBounds();
 
-  const explicitTotal = data.ratioPlot?.validVotes;
-  officialVoteTotal = Number.isFinite(explicitTotal) && explicitTotal > 0
-    ? explicitTotal
-    : (data.ratioPlot?.finalVotes ? Object.values(data.ratioPlot.finalVotes).reduce((sum,value) => sum + value,0) : 0);
-  progressSupported = Number.isFinite(officialVoteTotal) && officialVoteTotal > 0;
+  progressSupported = archive.comparisonVoteTotal(data) > 0;
   observedProgressMax = Math.max(100,...stations.flatMap(station => station.observations.filter(isPrimaryPresentation).map(rowProgress)).filter(Number.isFinite));
   fullProgressRange = [-1,Math.ceil(observedProgressMax)+2];
   progressRange = [...(previousViewport?.progressRange || fullProgressRange)];
@@ -549,7 +564,7 @@ function initElectionState() {
     return;
   }
   const requestedSource = new URLSearchParams(window.location.search).get('source');
-  currentStation = stationsById.get(requestedSource) || stationsById.get(data.defaultStationId) || stations[0];
+  currentStation = stationsById.get(requestedSource) || defaultStation();
   observations = currentStation.observations;
   metadata = currentStation.metadata;
   current = alignedObservationIndex();
@@ -565,12 +580,14 @@ function initElectionState() {
     document.getElementById('ratio-title').textContent = '走勢偏差';
     const pair = archive.comparisonCandidates(data);
     const final = officialFinal();
+    const note = globalThis.OfficialResults.versionNote(currentYear,data.activeCountyId);
     document.querySelector('.ratio-explanation').textContent = data.comparisonCandidateIds
-      ? '轉播得票率以' + pair.map(candidate => candidate.name).join('、') + '兩人的票數合計為分母。官方最終得票率以全選區有效票為分母。'
+      ? '曲線比較' + pair.map(candidate => candidate.name).join('、') + '兩人。開票進度以兩人最終合計票數為分母，金色基準線是當選人占兩人最終票數的比例。' + (final ? final.name + '占全選區有效票 ' + final.percent + '。' : '')
       : final?.sameBase === false
         ? '開票進度、得票率曲線與金色基準線以轉播追蹤的' + pair.map(candidate => candidate.name).join('、') + '票數合計為分母。' + final.name + '的中選會公布得票率為 ' + final.percent
           + '，分母是全體 ' + final.candidateCount + ' 位候選人的有效票 ' + number.format(final.validVotes) + ' 票。'
         : '觀察當選人得票率隨著開票進度的偏差情況，以及最後如何收斂。' + (final ? final.name + '的中選會公布得票率為 ' + final.percent + '。' : '');
+    if (note) document.querySelector('.ratio-explanation').append(' ' + note);
   } else {
     ratioSec.hidden = true;
     ratioNav.hidden = true;
@@ -756,6 +773,24 @@ function frameAltText(row) {
   return row ? label + '第 ' + (row.index+1) + ' 筆 ' + timeLabel(row) + ' 畫面截圖' : label + '：目前沒有可查看的畫面截圖';
 }
 
+function tallySourceLabel(row) {
+  if (row.tallySource || row.tallyOrigin) return row.tallySource || row.tallyOrigin;
+  if (['before_counting','animated_transition','filmed_campaign_screen'].includes(row.observationEligibility)) return null;
+  return '未確認';
+}
+
+function broadcastDiscrepancyLabel(row) {
+  if (!row.broadcastDiscrepancy) return '';
+  const differences = [];
+  for (const candidate of candidates) {
+    const shown = row.votes?.[candidate.id], final = data.ratioPlot?.finalVotes?.[candidate.id];
+    if (Number.isSafeInteger(shown) && Number.isSafeInteger(final) && shown > final) {
+      differences.push(candidate.name + '在畫面為 ' + number.format(shown) + ' 票，官方為 ' + number.format(final) + ' 票');
+    }
+  }
+  return differences.length ? ' · 畫面票數高於官方最終票數（' + differences.join('、') + '）' : ' · 畫面票數高於官方最終票數';
+}
+
 function presentFrame(row,{transition = false} = {}) {
   const version = ++frameRequestVersion;
   const stationLabel = sourceOptionLabel(currentStation);
@@ -780,10 +815,11 @@ function presentFrame(row,{transition = false} = {}) {
   if(transition) startChannelEffect(version);
   renderFrameTime(row);
   const selectionNote = document.getElementById('frame-selection-note');
+  const tallySource = row && tallySourceLabel(row);
   selectionNote.hidden = !row || isPrimaryPresentation(row);
   selectionNote.textContent = row && !isPrimaryPresentation(row)
     ? (row.presentationRole === 'supplementary' ? '補充觀測' : '待確認觀測') + '，未納入曲線與統計。' + (row.presentationReason || '')
-      + ' 計票來源：' + (row.tallySource || row.tallyOrigin || '未知') : '';
+      + (tallySource ? ' 計票來源：' + tallySource : '') : '';
   selectionState.dataset.presentationRole = row?.presentationRole || '';
   for(const line of document.querySelectorAll('#other-observation-rows tr[data-observation-id]')) {
     line.setAttribute('aria-current',String(Boolean(row) && line.dataset.observationId === String(row.id)));
@@ -810,7 +846,7 @@ function presentFrame(row,{transition = false} = {}) {
   setLink('frame-link',timedHref);
   document.getElementById('frame-caption').textContent = (timedHref ? '播放原始轉播 · ' : '') + (row.videoTitle || currentStation.videoTitle || stationLabel)
     + (hasOffset(row) ? ' · 影片位置 ' + videoTime(row.videoOffset) : '')
-    + (row.broadcastDiscrepancy ? ' · 畫面票數高於官方最終票數' : '')
+    + broadcastDiscrepancyLabel(row)
     + (row.embeddedClock ? ' · 總部螢幕顯示 ' + row.embeddedClock : '')
     + (row.gapReason || '');
   if(!row.frameHref) {
@@ -946,7 +982,7 @@ function renderOtherObservations() {
     button.type = 'button';
     button.addEventListener('click',() => selectIdentity(currentStation.id,String(row.id)));
     for(const candidate of candidates) addText(line,'td',displayVote(row.votes[candidate.id]),'numeric');
-    addText(line,'td',row.tallySource || row.tallyOrigin || '未知');
+    addText(line,'td',tallySourceLabel(row) || '不適用');
     addText(line,'td',(row.presentationRole === 'supplementary' ? '補充：' : '待確認：') + (row.presentationReason || '主次尚未確認。'));
   }
 }
@@ -990,27 +1026,27 @@ function renderGrowthAvailability() {
   }
 }
 
-function breakBroadcastLine(trace, rows) {
-  if (!data.comparisonCandidateIds) return trace;
-  const breaks = rows.map((row, index) => {
-    if (!index) return false;
-    const previous = rows[index - 1];
-    return row.gapBefore || row.videoHref !== previous.videoHref || row.panelGroup !== previous.panelGroup
-      || (row.tallyOrigin && previous.tallyOrigin && row.tallyOrigin !== previous.tallyOrigin);
-  });
-  if (!breaks.some(Boolean)) return trace;
-  const x = [], y = [], customdata = [];
-  rows.forEach((row, index) => {
-    if (breaks[index]) {
-      x.push(null); y.push(null); customdata.push(null);
-    }
-    x.push(trace.x[index]); y.push(trace.y[index]); customdata.push(trace.customdata[index]);
-  });
-  return {...trace, x, y, customdata, connectgaps:false};
+function traceRowOrder(station, rows) {
+  const positions = new Map(rows.map((row, index) => [row, index]));
+  const order = [];
+  for (const segment of archive.observationSegments(station)) {
+    const indices = segment.map(row => positions.get(row)).filter(index => index !== undefined).sort((a,b) => a-b);
+    if (!indices.length) continue;
+    if (order.length) order.push(null);
+    order.push(...indices);
+  }
+  return order;
+}
+
+function segmentedTrace(trace, order) {
+  if (order.length === trace.x.length && order.every((index,position) => index === position)) return trace;
+  const arrange = values => order.map(index => index === null ? null : values[index]);
+  return {...trace,x:arrange(trace.x),y:arrange(trace.y),customdata:arrange(trace.customdata),connectgaps:false};
 }
 
 function growthTraces(station) {
   const rows = growthRows(station);
+  const order = traceRowOrder(station, rows);
   const voteSlots = Math.max(candidates.length,3);
   const details = rows.map(row => {
     const values = candidates.map(candidate => displayVote(row.votes[candidate.id]));
@@ -1027,7 +1063,7 @@ function growthTraces(station) {
   const hovertemplate = '<b>' + escapePlotText(station.name) + ' · %{customdata[1]}</b><br>'
     + candidates.map((candidate,index) => escapePlotText(candidate.name) + '　%{customdata[' + (index+2) + ']}').join('<br>')
     + '<br>%{customdata[' + (voteSlots+2) + ']}<br>%{customdata[' + (voteSlots+5) + ']}<extra></extra>';
-  const traces = ordered.filter(item => item.votes >= 0).map(({candidate},rank) => breakBroadcastLine({
+  const traces = ordered.filter(item => item.votes >= 0).map(({candidate},rank) => segmentedTrace({
     type:'scatter',mode:'lines+markers',name:candidate.name,legendgroup:candidate.id,legendrank:rank,
     x:rows.map(row => row.x),
     y:rows.map(row => Number.isSafeInteger(row.votes[candidate.id]) && row.votes[candidate.id] >= 0 ? row.votes[candidate.id] : null),
@@ -1035,7 +1071,7 @@ function growthTraces(station) {
     line:{color:candidate.color,width:2.5,shape:'linear'},
     marker:{color:candidate.color,size:6,symbol:candidate.symbol || 'circle'},
     meta:{sourceId:station.id,role:'source'},customdata:details,hovertemplate
-  }, rows));
+  }, order));
   traces.push({
     type:'scatter',mode:'markers',name:'觀測',showlegend:false,yaxis:'y2',
     x:rows.map(row => row.x),y:rows.map(() => .5),
@@ -1061,14 +1097,12 @@ function reportChartError(error) {
 }
 window.addEventListener('error',event => reportChartError(event.error || event.message));
 
-function observationSegments(station) { return archive.observationSegments(station); }
-
 function ratioTraces() {
   if(!hasRatio) return [];
   const traces = stations.flatMap(station => {
     const rows = station.observations.filter(row => isPrimaryPresentation(row) && Number.isFinite(rowProgress(row)) && Number.isFinite(voteRatio(row)));
     if(!rows.length) return [];
-    return [breakBroadcastLine({
+    return [segmentedTrace({
       type:'scatter',mode:'lines+markers',name:station.name,legendgroup:station.id,
       x:rows.map(row => rowProgress(row)),y:rows.map(row => voteRatio(row)),
       connectgaps:true,visible:ratioVisible.get(station.id) ? true : 'legendonly',
@@ -1076,18 +1110,19 @@ function ratioTraces() {
       meta:{sourceId:station.id,role:'source'},
       customdata:rows.map(row => [station.id,String(row.id),row.index,timeLabel(row),(row.tallySource || row.tallyOrigin) ? '計票來源：' + escapePlotText(row.tallySource || row.tallyOrigin) : '']),
       hovertemplate:'<b>' + escapePlotText(station.name) + ' · %{customdata[3]}</b><br>' + shareLabel() + '　%{y:.2f}%<br>%{customdata[4]}<extra></extra>'
-    }, rows)];
+    }, traceRowOrder(station, rows))];
   });
   const reference = data.ratioPlot;
   const final = officialFinal();
-  const share = formatRatio(reference.finalRatio);
+  const finalRatio = archive.comparisonFinalRatio(data);
+  const share = formatRatio(finalRatio);
   const baselineName = final?.sameBase === false ? '追蹤組最終占比 ' + share : '最終得票率 ' + (final?.percent || share);
   const baselineHover = !final ? '最終得票率　' + share
     : (final.sameBase ? '' : '追蹤組最終占比　' + share + '<br>') + '中選會公布得票率　' + final.percent;
   const baselineX = [...fullProgressRange];
   traces.push({
     type:'scatter',mode:'lines',name:baselineName,legendgroup:referenceId,legendrank:0,
-    x:baselineX,y:baselineX.map(() => reference.finalRatio),
+    x:baselineX,y:baselineX.map(() => finalRatio),
     line:{color:'#edc46a',width:2},meta:{sourceId:referenceId,role:'reference'},visible:ratioVisible.get(referenceId) ? true : 'legendonly',
     hovertemplate:baselineHover + '<br>' + reference.label + '<extra></extra>'
   });

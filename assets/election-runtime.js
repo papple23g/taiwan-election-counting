@@ -44,15 +44,16 @@ function frameTimeLabel(row, includeDate = false) {
   const verification = typeof row.timeVerification === 'object' ? row.timeVerification?.status : row.timeVerification;
   if (verification === 'unverified' || verification === 'metadata_only' || row.timeAlignment === 'metadata_only') return '直播時間待核實';
   const x = rowAxisX(row);
+  const estimateBasis = isUnverifiedLiveStart(row) ? '依影片位置估算，直播起算時間待核實' : row.timeBasisLabel || '依直播起始時間估算';
   if (!x) {
     if (row.excludedFromAnalysis && ['animated_transition', 'before_counting', 'filmed_campaign_screen'].includes(row.observationEligibility)) {
       if (row.onScreenClock) return row.onScreenClock;
-      if (row.timeEstimate && row.x) return '約 ' + row.x.slice(11, 16) + '（依直播起始時間估算）';
+      if (row.timeEstimate && row.x) return '約 ' + row.x.slice(11, 16) + '（' + estimateBasis + '）';
     }
     return row.x || row.time || row.rawTime || row.onScreenClock ? '直播時間待核實' : '時計缺讀';
   }
   const date = includeDate ? x.slice(0, 10) + ' ' : '';
-  if (row.timeEstimate) return '約 ' + date + x.slice(11, 16) + '（' + (row.timeBasisLabel || '依直播起始時間估算') + '）';
+  if (row.timeEstimate || isUnverifiedLiveStart(row)) return '約 ' + date + x.slice(11, 16) + '（' + estimateBasis + '）';
   const clock = row.timeBasis === 'on_screen_clock' && row.time ? row.time : x.slice(11, 19);
   const display = row.clockPrecision === 'minute' ? clock.slice(0, 5) : clock;
   const uncertainty = Number.isFinite(row.timeUncertaintySeconds) && row.timeUncertaintySeconds > 0
@@ -86,10 +87,19 @@ function voteRatio(row, context) {
   return num / denomSum;
 }
 
-function officialVoteTotal(context) {
+function comparisonVoteTotal(context) {
+  if (context.comparisonCandidateIds?.length) {
+    const values = context.comparisonCandidateIds.map(id => context.ratioPlot?.finalVotes?.[id]);
+    return values.every(value => Number.isSafeInteger(value) && value >= 0)
+      ? values.reduce((sum, value) => sum + value, 0) : 0;
+  }
   const explicit = context.ratioPlot?.validVotes;
   return Number.isFinite(explicit) && explicit > 0 ? explicit
     : context.ratioPlot?.finalVotes ? Object.values(context.ratioPlot.finalVotes).reduce((sum,value) => sum+value,0) : 0;
+}
+function comparisonFinalRatio(context) {
+  return context.comparisonCandidateIds?.length
+    ? voteRatio({votes:context.ratioPlot?.finalVotes},context) : context.ratioPlot?.finalRatio ?? null;
 }
 function comparisonCandidates(context) {
   const candidates = context.candidates || [];
@@ -98,7 +108,7 @@ function comparisonCandidates(context) {
     : candidates;
 }
 function rowProgress(row, context) {
-  const total = officialVoteTotal(context);
+  const total = comparisonVoteTotal(context);
   if(!(total > 0) || !isAnalysisEligible(row) || !row.votes) return null;
   const values = comparisonCandidates(context).map(candidate => row.votes[candidate.id]);
   if(!values.every(value => Number.isSafeInteger(value) && value >= 0)) return null;
@@ -143,17 +153,23 @@ function observationSegments(station) {
   for(const row of station.observations) {
     if(!isAnalysisEligible(row)) continue;
     const lane = row.panelGroup || '__default__';
-    const key = JSON.stringify([row.videoHref || station.videoHref,row.tallySource ?? row.tallyOrigin ?? null,row.timeSegmentId ?? null]);
+    const video = row.videoHref || station.videoHref;
+    const timeSegment = row.timeSegmentId ?? null;
+    const source = row.tallySource || row.tallyOrigin || null;
     let active = lanes.get(lane);
-    if(!active || key !== active.key || row.gapBefore) {
-      active = {key,rows:[]};
+    if(!active || row.gapBefore || active.video !== video || active.timeSegment !== timeSegment ||
+      (source && active.source && source !== active.source)) {
+      active = {video,timeSegment,source,rows:[]};
       segments.push(active.rows);
       lanes.set(lane,active);
     }
+    if(source) active.source = source;
     active.rows.push(row);
   }
   return segments.map(rows => rows.filter(isPrimaryPresentation)).filter(rows => rows.length);
 }
+
+const minimumCompleteCount = 10;
 
 function trendSummary(context, station) {
   const points = observationSegments(station).flatMap((rows,segment) => rows.map(row => [rowProgress(row,context),voteRatio(row,context),segment]));
@@ -175,10 +191,12 @@ function trendSummary(context, station) {
     covered += Math.max(0,high-Math.max(low,lastHigh));
     lastHigh = Math.max(lastHigh,high);
   }
-  return {value:calculateTrendError(points,context.ratioPlot?.finalRatio),
+  const exclusion = valid.length < minimumCompleteCount ? '完整票組不足 ' + minimumCompleteCount + ' 筆'
+    : covered <= 0 ? '進度 10%–90% 內無可比較區段' : null;
+  return {value:exclusion ? null : calculateTrendError(points,comparisonFinalRatio(context)),exclusion,
     coveragePercent:covered*100/80,pointCount:valid.length,minProgress,maxProgress,
     windowMode:progresses.length && minProgress < 90 && maxProgress > 10 ? '10-90' : 'available'};
 }
 
-global.ElectionArchive = Object.freeze({loadData,loadPlotly,isAnalysisEligible,isPrimaryPresentation,rowAxisX,frameTimeLabel,voteRatio,rowProgress,comparisonCandidates,observationSegments,calculateTrendError,trendSummary});
+global.ElectionArchive = Object.freeze({loadData,loadPlotly,isAnalysisEligible,isPrimaryPresentation,rowAxisX,frameTimeLabel,voteRatio,rowProgress,comparisonCandidates,comparisonVoteTotal,comparisonFinalRatio,observationSegments,calculateTrendError,trendSummary,minimumCompleteCount});
 })(globalThis);
