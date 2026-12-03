@@ -134,7 +134,7 @@ header>div,.point-band>div{min-width:0}nav{flex-wrap:wrap;white-space:normal}.po
 <script>
 if (location.protocol !== 'file:') for (const link of document.querySelectorAll('a[data-clean]')) link.setAttribute('href', link.getAttribute('href').replace(/\.html$/, ''));
 </script>
-<script src="assets/election-runtime.js?v=d213f773276e"></script>
+<script src="assets/election-runtime.js?v=7f0f8582db03"></script>
 <script src="assets/official-results.js?v=9b281803d9ad"></script>
 <script>
 'use strict';
@@ -1040,7 +1040,13 @@ function traceRowOrder(station, rows) {
 
 function segmentedTrace(trace, order) {
   if (order.length === trace.x.length && order.every((index,position) => index === position)) return trace;
-  const arrange = values => order.map(index => index === null ? null : values[index]);
+  // 段內略過此候選人缺讀的點，與單段時 connectgaps 的跨缺讀連線一致；段與段之間以 null 斷開。
+  const kept = [];
+  for (const index of order) {
+    if (index === null) { if (kept.length && kept[kept.length-1] !== null) kept.push(null); }
+    else if (trace.y[index] !== null && trace.y[index] !== undefined) kept.push(index);
+  }
+  const arrange = values => kept.map(index => index === null ? null : values[index]);
   return {...trace,x:arrange(trace.x),y:arrange(trace.y),customdata:arrange(trace.customdata),connectgaps:false};
 }
 

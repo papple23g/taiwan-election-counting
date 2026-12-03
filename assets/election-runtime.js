@@ -147,26 +147,81 @@ function calculateTrendError(points, finalRatio) {
   return distance > 0 ? area/distance : null;
 }
 
+function voteReadings(row) {
+  return Object.entries(row.votes || {}).filter(([,value]) => Number.isSafeInteger(value));
+}
+function lowerThanCurve(latest, row) {
+  return voteReadings(row).some(([id,value]) => Number.isSafeInteger(latest.get(id)) && value < latest.get(id));
+}
+
+const maximumSpikeReadings = 3;
+
+// 同一來源的主要觀測依時間串成一條曲線，不同票板輪流出現也不另拉平行線，曲線不畫下降段。
+// gapBefore 與 timeSegmentId 是逐票板標記，只在前一點同票板時套用；跨票板只有兩點都標了不同時間段才斷開。
+// 讀值低於曲線時：下一筆可比較的讀值接得回曲線，該筆列為離群點；
+// 接得上最近 1–3 筆之前的曲線，那幾筆列為誤讀尖峰；兩者皆否才從該筆另起一段。
+// 同一影格兩塊票板讀值不同時不互相連線，保留較新的讀值。
 function observationSegments(station) {
+  const rows = station.observations.filter(isPrimaryPresentation);
   const segments = [];
-  const lanes = new Map();
-  for(const row of station.observations) {
-    if(!isAnalysisEligible(row)) continue;
-    const lane = row.panelGroup || '__default__';
-    const video = row.videoHref || station.videoHref;
-    const timeSegment = row.timeSegmentId ?? null;
-    const source = row.tallySource || row.tallyOrigin || null;
-    let active = lanes.get(lane);
-    if(!active || row.gapBefore || active.video !== video || active.timeSegment !== timeSegment ||
-      (source && active.source && source !== active.source)) {
-      active = {video,timeSegment,source,rows:[]};
-      segments.push(active.rows);
-      lanes.set(lane,active);
+  const panelOf = row => row.panelGroup || '__default__';
+  const videoOf = row => row.videoHref || station.videoHref;
+  const sourceOf = row => row.tallySource || row.tallyOrigin || null;
+  const sameFrame = (left, right) => videoOf(left) === videoOf(right) && Number.isFinite(left.videoOffset) && left.videoOffset === right.videoOffset;
+  const readingsDiffer = (left, right) => voteReadings(right).some(([id,value]) => Number.isSafeInteger(left.votes?.[id]) && left.votes[id] !== value);
+  let active = null;
+  const joinState = row => {
+    if(!active || videoOf(row) !== active.video) return 'restart';
+    const source = sourceOf(row);
+    if(source && active.source && source !== active.source) return 'restart';
+    const last = active.rows[active.rows.length-1];
+    const segment = row.timeSegmentId ?? null, lastSegment = last.timeSegmentId ?? null;
+    if(panelOf(row) === panelOf(last) ? row.gapBefore || segment !== lastSegment
+      : segment !== null && lastSegment !== null && segment !== lastSegment) return 'restart';
+    return lowerThanCurve(active.latest,row) ? 'conflict' : 'append';
+  };
+  const rejoinsAhead = index => {
+    for(let next=index+1;next<rows.length;next++) {
+      const state = joinState(rows[next]);
+      if(state === 'restart') return false;
+      if(voteReadings(rows[next]).some(([id]) => active.latest.has(id))) return state === 'append';
     }
+    return false;
+  };
+  const dropRecentReadings = (row, limit) => {
+    for(let depth=1;depth<=limit;depth++) {
+      const before = active.readings[active.readings.length-depth];
+      if(lowerThanCurve(before.latest,row)) continue;
+      for(const {row:spike} of active.readings.splice(-depth)) {
+        active.rows.splice(active.rows.indexOf(spike),1);
+        segments.push([spike]);
+      }
+      active.latest = before.latest;
+      active.source = before.source;
+      return true;
+    }
+    return false;
+  };
+  for(let index=0;index<rows.length;index++) {
+    const row = rows[index];
+    let state = joinState(row);
+    const lastReading = active?.readings[active.readings.length-1]?.row;
+    if(state === 'append' && lastReading && sameFrame(lastReading,row) && readingsDiffer(lastReading,row)) dropRecentReadings(row,1);
+    if(state === 'conflict') {
+      if(rejoinsAhead(index)) { segments.push([row]); continue; }
+      state = dropRecentReadings(row,Math.min(maximumSpikeReadings,active.readings.length-1)) ? 'append' : 'restart';
+    }
+    if(state === 'restart') {
+      active = {video:videoOf(row),source:null,latest:new Map(),readings:[],rows:[]};
+      segments.push(active.rows);
+    }
+    if(voteReadings(row).length) active.readings.push({row,latest:new Map(active.latest),source:active.source});
+    const source = sourceOf(row);
     if(source) active.source = source;
+    for(const [id,value] of voteReadings(row)) active.latest.set(id,value);
     active.rows.push(row);
   }
-  return segments.map(rows => rows.filter(isPrimaryPresentation)).filter(rows => rows.length);
+  return segments.filter(segment => segment.length);
 }
 
 const minimumCompleteCount = 10;
